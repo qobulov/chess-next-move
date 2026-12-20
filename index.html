@@ -15,8 +15,8 @@
       document.documentElement.dataset.theme = "light";
     }
   </script>
-  <link rel="stylesheet" href="style.css?v=3">
-  <script type="module" src="app.js?v=3"></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script type="module" src="app.js?v=4"></script>
 </head>
 <body>
   <header>
@@ -28,7 +28,7 @@
   </header>
 
   <main>
-    <section class="board-area" aria-label="Taxta">
+    <section class="board-area" id="board-area" aria-label="Taxta">
       <div class="spares" id="spares-top"></div>
       <div class="ranks" id="ranks" aria-hidden="true"></div>
       <div class="board-box">
@@ -38,7 +38,11 @@
             <marker id="head" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse">
               <path d="M0 0 L10 5 L0 10 z" fill="#2f7fd8"></path>
             </marker>
+            <marker id="head2" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="#8a939c"></path>
+            </marker>
           </defs>
+          <g id="alts"></g>
           <line id="arrow" x1="0" y1="0" x2="0" y2="0" stroke="#2f7fd8" stroke-width="0.17" stroke-linecap="round" marker-end="url(#head)" opacity="0.8" visibility="hidden"></line>
         </svg>
         <div id="promo" class="promo" hidden></div>
@@ -75,22 +79,17 @@
         <button type="button" class="link" id="pgn">PGN</button>
         <button type="button" class="link arrow-btn" id="back" aria-label="Orqaga">←</button>
         <button type="button" class="link arrow-btn" id="forward" aria-label="Oldinga">→</button>
+        <button type="button" class="link" id="settings">⚙ Sozlamalar</button>
       </div>
 
-      <button type="button" class="calc" id="calc" disabled>Dvigatel yuklanmoqda…</button>
+      <div class="calc-row">
+        <button type="button" class="calc" id="calc" disabled>Dvigatel yuklanmoqda…</button>
+        <div class="meta" id="meta"></div>
+      </div>
 
       <div id="error" class="error" aria-live="polite"></div>
       <div id="result" class="result" aria-live="polite"></div>
 
-      <label class="field">Fikrlash vaqti
-        <select id="movetime">
-          <option value="1000">1 soniya</option>
-          <option value="3000" selected>3 soniya</option>
-          <option value="5000">5 soniya</option>
-          <option value="10000">10 soniya</option>
-          <option value="20000">20 soniya</option>
-        </select>
-      </label>
     </section>
   </main>
 
@@ -107,9 +106,59 @@
     </form>
   </dialog>
 
+  <dialog id="settings-dialog" class="settings">
+    <form method="dialog">
+      <div class="dialog-head">
+        <h2>Sozlamalar</h2>
+        <button type="submit" value="close" class="close" aria-label="Yopish">✕</button>
+      </div>
+
+      <div class="setting">
+        <label for="think" class="setting-title">Fikrlash vaqti <span id="think-value"></span></label>
+        <input type="range" id="think" min="0" max="9" step="1">
+        <p>Dvigatel bir necha yurish oldinga "chuqur" hisoblab, qaysi yurish eng kuchli pozitsiyaga olib borishini aniqlaydi. Vaqt qancha ko'p bo'lsa, shuncha chuqur ko'radi va kuchliroq yurish topish ehtimoli ortadi.</p>
+      </div>
+
+      <div class="setting">
+        <div class="setting-title">Variantlar soni (Multi-PV)</div>
+        <div class="radios">
+          <label><input type="radio" name="multipv" value="1"> 1</label>
+          <label><input type="radio" name="multipv" value="2"> 2</label>
+          <label><input type="radio" name="multipv" value="3"> 3</label>
+          <label><input type="radio" name="multipv" value="4"> 4</label>
+        </div>
+        <p>Dvigatel eng yaxshi 1–4 ta yurishni ko'rsatadi: birinchi, ikkinchi, uchinchi va to'rtinchi eng yaxshisini. Boshqa yo'llarni ko'rish uchun qulay, lekin hisob sekinroq chuqurlashadi.</p>
+      </div>
+
+      <label class="check">
+        <input type="checkbox" id="opt-san">
+        <span><b>Qisqa yozuv (SAN)</b>Yurishlar <b>Nf3</b> ko'rinishida yoziladi, <b>g1f3</b> emas.</span>
+      </label>
+
+      <label class="check">
+        <input type="checkbox" id="opt-auto">
+        <span><b>Avtomatik yurish</b>Hisob tugashi bilan topilgan yurish taxtada o'zi qilinadi.</span>
+      </label>
+
+      <label class="check">
+        <input type="checkbox" id="opt-tb">
+        <span><b>Endshpil bazasi (7 donagacha)</b>Taxtada 7 yoki undan kam dona qolsa, javob Lichess'ning ochiq endshpil bazasidan olinadi: u bunday pozitsiyalarning aniq natijasini biladi, ya'ni mukammal o'ynaydi. Buning uchun pozitsiya (FEN) tablebase.lichess.ovh ga yuboriladi.</span>
+      </label>
+
+      <label class="check">
+        <input type="checkbox" id="opt-legal">
+        <span><b>Faqat qonuniy yurishlar</b>Donalar faqat qoida bo'yicha yuradi (sudrab ham, bosib ham), taxtani erkin tahrirlash o'chadi. Donani olib tashlash uchun uni ikki marta bosing.</span>
+      </label>
+
+      <div class="dialog-buttons">
+        <button type="submit" value="close" class="calc small">Yopish</button>
+      </div>
+    </form>
+  </dialog>
+
   <footer>
     <p>Faqat tahlil va mashq uchun: jonli o'yin paytida foydalanish chess.com va Lichess qoidalariga zid.</p>
-    <p>Dvigatel: <a href="https://stockfishchess.org/">Stockfish</a> 19 (<a href="https://github.com/nmrugg/stockfish.js">stockfish.js</a>, GPL-3.0), qoidalar: <a href="https://github.com/jhlywa/chess.js">chess.js</a> (BSD-2). Hammasi brauzeringizda ishlaydi, hech narsa serverga yuborilmaydi. <a href="https://github.com/qobulov/chess-next-move">Manba kodi</a>.</p>
+    <p>Dvigatel: <a href="https://stockfishchess.org/">Stockfish</a> 19 (<a href="https://github.com/nmrugg/stockfish.js">stockfish.js</a>, GPL-3.0), qoidalar: <a href="https://github.com/jhlywa/chess.js">chess.js</a> (BSD-2). Dvigatel brauzeringizda ishlaydi, hech narsa serverga yuborilmaydi (endshpil bazasi yoqilmagan bo'lsa). <a href="https://github.com/qobulov/chess-next-move">Manba kodi</a>.</p>
   </footer>
 </body>
 </html>

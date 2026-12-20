@@ -306,12 +306,46 @@ input[type="radio"], input[type="checkbox"] { width: 16px; height: 16px; margin:
 .calc:hover:not(:disabled) { background: linear-gradient(var(--btn-top), var(--btn-hover)); }
 .calc:disabled { color: var(--disabled); cursor: default; }
 .calc.small { min-height: 36px; padding: 6px 16px; }
+.calc-row { display: flex; flex-direction: column; gap: 4px; }
+.meta { color: var(--muted); font-size: 13px; }
+
+.legal-only .spares { display: none; }
+
+/* ---------- settings ---------- */
+
+dialog.settings { width: min(600px, calc(100vw - 24px)); padding: 0; }
+.settings form { display: flex; flex-direction: column; gap: 18px; padding: 0 22px 20px; }
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -22px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.dialog-head h2 { margin: 0; font-size: 22px; }
+.close { border: 0; background: none; color: var(--muted); font-size: 22px; cursor: pointer; padding: 4px 8px; }
+.setting { display: flex; flex-direction: column; gap: 8px; }
+.setting-title { font-weight: 700; font-size: 17px; }
+.setting-title span { font-weight: 400; margin-left: 6px; }
+.setting p { margin: 0; color: var(--muted); font-size: 14px; }
+.setting input[type="range"] { width: 100%; accent-color: var(--link); }
+.radios { display: flex; gap: 22px; }
+.radios label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.check { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.check input { margin-top: 4px; flex: none; }
+.check span { display: block; color: var(--muted); font-size: 14px; }
+.check span > b:first-child { display: block; color: var(--text); font-size: 17px; }
+.check span b { color: var(--text); }
 
 .error { color: var(--danger); }
 .error:empty, .result:empty { display: none; }
 
 .result { display: flex; flex-direction: column; gap: 4px; }
-.result .line1 { display: flex; align-items: baseline; gap: 10px; font-size: 22px; }
+.result .line1, .result .alt { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+.result .line1 { font-size: 22px; }
+.result .alt { font-size: 16px; padding-top: 4px; border-top: 1px solid var(--line-soft); }
+.result .line1 .pv, .result .alt .pv { flex-basis: 100%; }
 .result .move {
   padding: 0;
   border: 0;
@@ -377,9 +411,8 @@ footer p { margin: 6px 0; }
   .panel { max-width: none; }
   /* On a phone the button and its answer come first, right under the board. */
   .panel .links { order: 1; }
-  .panel .calc { order: 2; }
   .panel .error { order: 3; }
   .panel .result { order: 4; }
   .panel fieldset { order: 5; }
-  .panel .field { order: 6; }
+  .panel .calc-row { order: 2; }
 }

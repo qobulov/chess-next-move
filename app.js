@@ -29,12 +29,33 @@ const state = {
   promotion: null, // { from, to } while the piece is being chosen
   history: [], // FENs; the arrows walk it
   index: -1,
-  live: null, // the running search's latest line
-  result: null, // { fen, info, movetime } of the last finished search
+  live: null, // the running search's latest lines, best first
+  result: null, // { fen, lines, source } of the last finished search
   searching: false,
   error: "",
-  movetime: 3000,
 };
+
+// ---------- settings ----------
+
+const THINK_SECONDS = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60];
+const TABLEBASE_PIECES = 7; // Lichess has every position of up to 7 pieces
+const DEFAULTS = { seconds: 3, multipv: 1, san: true, autoMove: false, tablebase: false, legalOnly: false };
+
+const settings = (() => {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("settings") || "{}") };
+  } catch {
+    return { ...DEFAULTS };
+  }
+})();
+
+function saveSettings() {
+  try {
+    localStorage.setItem("settings", JSON.stringify(settings));
+  } catch {
+    // private windows may refuse storage; the settings last the visit
+  }
+}
 
 // ---------- the position ----------
 
@@ -181,6 +202,11 @@ function changed({ record: keep = true, keepSpare = false } = {}) {
 function drop(from, piece, to) {
   if (from === to) return;
   if (from && tryMove(from, to)) return;
+  if (settings.legalOnly) {
+    state.selected = null;
+    render();
+    return;
+  }
   if (from) state.board.delete(from);
   state.board.set(to, piece);
   state.ep = "-";
@@ -222,6 +248,7 @@ function removeAt(square) {
 // placeSpare puts a new piece on a square; a tap on the same piece takes it
 // off again.
 function placeSpare(piece, square, { toggle = false } = {}) {
+  if (settings.legalOnly) return;
   const here = state.board.get(square);
   if (toggle && here && here.color === piece.color && here.type === piece.type) {
     removeAt(square);
@@ -233,7 +260,17 @@ function placeSpare(piece, square, { toggle = false } = {}) {
   changed({ keepSpare: true });
 }
 
+let lastTap = { square: null, time: 0 };
+
 function tapSquare(square) {
+  // With legal moves only, a double tap is how a piece is taken off.
+  const now = performance.now();
+  const double = lastTap.square === square && now - lastTap.time < 400;
+  lastTap = { square, time: now };
+  if (settings.legalOnly && double && state.board.has(square)) {
+    lastTap = { square: null, time: 0 };
+    return removeAt(square);
+  }
   const sel = state.selected;
   const piece = state.board.get(square);
   if (sel?.erase) return removeAt(square);
@@ -297,7 +334,7 @@ document.addEventListener("pointerup", (e) => {
   if (target) {
     if (p.from) drop(p.from, p.piece, target);
     else placeSpare(p.piece, target);
-  } else if (p.from) {
+  } else if (p.from && !settings.legalOnly) {
     state.board.delete(p.from);
     state.ep = "-";
     changed();
@@ -455,8 +492,8 @@ class Engine {
     }
   }
 
-  analyze(fen, movetime) {
-    this.pending = { fen, movetime };
+  analyze(fen, movetime, multipv) {
+    this.pending = { fen, movetime, multipv };
     this.cancelRunning();
     this.next();
   }
@@ -485,23 +522,24 @@ class Engine {
     this.current = job;
     this.busy = true;
     this.send("ucinewgame");
+    this.send(`setoption name MultiPV value ${job.multipv}`);
     this.send(`position fen ${job.fen}`);
     this.send(`go movetime ${job.movetime}`);
   }
 }
 
-// parseInfo is an "info" line's depth, score and moves, or null for a line
-// without them or with a score that is only a bound.
+// parseInfo is an "info" line's depth, line number, score and moves, or
+// null for a line without them or with a score that is only a bound.
 function parseInfo(text) {
   const t = text.split(" ");
-  const info = {};
+  const info = { multipv: 1 };
   for (let i = 1; i < t.length; i++) {
     switch (t[i]) {
       case "depth":
         info.depth = Number(t[++i]);
         break;
       case "multipv":
-        if (t[++i] !== "1") return null;
+        info.multipv = Number(t[++i]);
         break;
       case "score":
         info.kind = t[++i];
@@ -522,18 +560,17 @@ const engine = new Engine({
     render();
   },
   onInfo(job, info) {
-    if (job.fen !== currentFen()) return;
-    state.live = info;
+    if (job.fen !== currentFen() || info.multipv > job.multipv) return;
+    const lines = state.live ? [...state.live] : [];
+    lines[info.multipv - 1] = info;
+    state.live = lines;
     renderSoon();
   },
   onDone(job) {
     if (job.fen !== currentFen()) return;
-    state.searching = false;
-    const info = state.live;
-    state.result = info ? { fen: job.fen, info, movetime: job.movetime } : null;
-    if (!info) state.error = "Dvigatel yurish topmadi.";
+    const lines = (state.live || []).filter(Boolean);
     state.live = null;
-    renderSoon();
+    finish(lines.length ? { fen: job.fen, lines, source: "engine" } : null);
   },
   onFail() {
     state.error = "Dvigatel ishga tushmadi. Sahifani yangilang yoki boshqa brauzerda oching.";
@@ -561,9 +598,45 @@ $("calc").addEventListener("click", () => {
   }
   state.searching = true;
   state.live = null;
-  engine.analyze(fen, state.movetime);
   render();
+  if (settings.tablebase && state.board.size <= TABLEBASE_PIECES) askTablebase(fen);
+  else askEngine(fen);
 });
+
+function askEngine(fen) {
+  engine.analyze(fen, settings.seconds * 1000, settings.multipv);
+}
+
+// askTablebase asks Lichess's endgame tablebase, which knows the outcome of
+// every position of up to 7 pieces; if it cannot answer, the engine does.
+async function askTablebase(fen) {
+  let moves = null;
+  try {
+    const res = await fetch(`https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(fen)}`);
+    if (res.ok) moves = (await res.json()).moves;
+  } catch {
+    // offline or refused: the engine answers instead
+  }
+  if (!state.searching || fen !== currentFen()) return;
+  if (!moves?.length) {
+    askEngine(fen);
+    return;
+  }
+  const lines = moves.slice(0, settings.multipv).map((m) => ({ pv: [m.uci], tb: m }));
+  finish({ fen, lines, source: "tablebase" });
+}
+
+// finish shows what a search found and, when asked to, plays it.
+function finish(result) {
+  state.searching = false;
+  state.result = result;
+  if (!result) state.error = "Yurish topilmadi.";
+  if (result && settings.autoMove) {
+    playLine(result.lines[0].pv[0]);
+    return;
+  }
+  renderSoon();
+}
 
 // ---------- moves and scores ----------
 
@@ -612,6 +685,43 @@ function scoreText(info, turn) {
   }
   const pawns = (info.value * sign) / 100;
   return `${pawns > 0 ? "+" : pawns < 0 ? "−" : ""}${Math.abs(pawns).toFixed(2)}`;
+}
+
+// tbText is what a tablebase move leads to for the side making it. The
+// move's category is the opponent's outcome after it; dtm counts half moves.
+function tbText(m) {
+  const mate = m.dtm != null ? Math.ceil((Math.abs(m.dtm) + 1) / 2) : 0;
+  switch (m.category) {
+    case "loss":
+    case "syzygy-loss":
+    case "maybe-loss":
+      return mate ? `yutadi, ${mate} yurishda mot` : "yutadi";
+    case "win":
+    case "syzygy-win":
+    case "maybe-win":
+      return mate ? `yutqazadi, ${mate} yurishda mot` : "yutqazadi";
+    case "draw":
+      return "durang";
+    case "cursed-win":
+    case "blessed-loss":
+      return "durang (50 yurish qoidasi)";
+    default:
+      return "noma'lum";
+  }
+}
+
+function lineScore(line) {
+  return line.tb ? tbText(line.tb) : scoreText(line, state.turn);
+}
+
+function moveLabel(fen, uci) {
+  return settings.san ? sanOf(fen, uci) : uci;
+}
+
+function pvText(fen, pv) {
+  const moves = pv.slice(0, PV_SHOWN);
+  // A non-breaking hyphen keeps O-O and O-O-O on one line.
+  return (settings.san ? sanLine(fen, moves).join(" ") : moves.join(" ")).replaceAll("-", "\u2011");
 }
 
 // ---------- drawing ----------
@@ -723,25 +833,42 @@ function renderSpares() {
   $("spares-bottom").replaceChildren(...row(bottom, true));
 }
 
+function shownLines() {
+  if (state.result?.fen === currentFen()) return state.result.lines;
+  return state.searching ? (state.live || []).filter(Boolean) : [];
+}
+
 function renderArrow() {
-  const arrow = $("arrow");
-  const info = state.result?.fen === currentFen() ? state.result.info : state.live;
-  if (!info) {
-    arrow.setAttribute("visibility", "hidden");
-    return;
-  }
-  const { from, to } = uciMove(info.pv[0]);
+  const lines = shownLines();
+  const best = $("arrow");
+  if (lines.length) placeArrow(best, lines[0].pv[0]);
+  else best.setAttribute("visibility", "hidden");
+  const alts = lines.slice(1).map((line) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    el.setAttribute("stroke", "#8a939c");
+    el.setAttribute("stroke-width", "0.11");
+    el.setAttribute("stroke-linecap", "round");
+    el.setAttribute("marker-end", "url(#head2)");
+    el.setAttribute("opacity", "0.7");
+    placeArrow(el, line.pv[0]);
+    return el;
+  });
+  $("alts").replaceChildren(...alts);
+}
+
+function placeArrow(el, uci) {
+  const { from, to } = uciMove(uci);
   const [x1, y1] = squareXY(from);
   const [x2, y2] = squareXY(to);
   const dx = x2 - x1;
   const dy = y2 - y1;
   const length = Math.hypot(dx, dy) || 1;
   const cut = 0.32; // ends the line where the head starts
-  arrow.setAttribute("x1", x1 + 0.5);
-  arrow.setAttribute("y1", y1 + 0.5);
-  arrow.setAttribute("x2", x2 + 0.5 - (dx / length) * cut);
-  arrow.setAttribute("y2", y2 + 0.5 - (dy / length) * cut);
-  arrow.setAttribute("visibility", "visible");
+  el.setAttribute("x1", x1 + 0.5);
+  el.setAttribute("y1", y1 + 0.5);
+  el.setAttribute("x2", x2 + 0.5 - (dx / length) * cut);
+  el.setAttribute("y2", y2 + 0.5 - (dy / length) * cut);
+  el.setAttribute("visibility", "visible");
 }
 
 function renderPanel() {
@@ -760,6 +887,8 @@ function renderPanel() {
   calc.disabled = !engine.ready;
   calc.textContent = !engine.ready ? "Dvigatel yuklanmoqda…" : state.searching ? "To'xtatish" : "Keyingi yurishni hisoblash";
   $("error").textContent = state.error;
+  $("meta").textContent = `${settings.seconds} soniya, ${settings.multipv} ta variant${settings.tablebase ? ", endshpil bazasi" : ""}`;
+  $("board-area").classList.toggle("legal-only", settings.legalOnly);
   renderResult();
 
   const fenInput = $("fen");
@@ -770,53 +899,62 @@ function renderResult() {
   const box = $("result");
   const fen = currentFen();
   const done = state.result?.fen === fen ? state.result : null;
-  const info = done ? done.info : state.searching ? state.live : null;
+  const lines = shownLines();
   box.classList.toggle("thinking", !done);
-  if (!info) {
+  if (!lines.length) {
     box.replaceChildren();
     if (state.searching) box.textContent = "Hisoblanmoqda…";
     return;
   }
-  const line1 = document.createElement("div");
-  line1.className = "line1";
-  const move = document.createElement(done ? "button" : "span");
-  move.className = "move";
-  move.textContent = sanOf(fen, info.pv[0]);
-  if (done) {
-    move.type = "button";
-    move.title = "Shu yurishni taxtada qilish";
-    move.addEventListener("click", playBest);
+  const rows = lines.map((line, i) => {
+    const row = document.createElement("div");
+    row.className = i === 0 ? "line1" : "alt";
+    const move = document.createElement(done ? "button" : "span");
+    move.className = "move";
+    move.textContent = moveLabel(fen, line.pv[0]);
+    if (done) {
+      move.type = "button";
+      move.title = "Shu yurishni taxtada qilish";
+      move.addEventListener("click", () => playLine(line.pv[0]));
+    }
+    const score = document.createElement("span");
+    score.className = "score";
+    score.textContent = lineScore(line);
+    row.append(move, score);
+    if (line.pv.length > 1) {
+      const pv = document.createElement("div");
+      pv.className = "pv";
+      pv.textContent = pvText(fen, line.pv);
+      row.append(pv);
+    }
+    return row;
+  });
+
+  const source = document.createElement("div");
+  source.className = "engine";
+  if (done?.source === "tablebase") {
+    source.textContent = "Lichess endshpil bazasi: aniq natija, mukammal o'yin";
+  } else {
+    const depth = Math.max(...lines.map((l) => l.depth || 0));
+    source.textContent = `${ENGINE_NAME}, chuqurlik ${depth || "?"}${done ? "" : ", hisoblanmoqda…"}`;
   }
-  const score = document.createElement("span");
-  score.className = "score";
-  score.textContent = scoreText(info, state.turn);
-  line1.append(move, score);
-
-  const engineLine = document.createElement("div");
-  engineLine.className = "engine";
-  engineLine.textContent = `${ENGINE_NAME}, chuqurlik ${info.depth || "?"}${done ? "" : ", hisoblanmoqda…"}`;
-
-  const pv = document.createElement("div");
-  pv.className = "pv";
-  // A non-breaking hyphen keeps O-O and O-O-O on one line.
-  pv.textContent = sanLine(fen, info.pv.slice(0, PV_SHOWN)).join(" ").replaceAll("-", "\u2011");
-
-  const parts = [line1, engineLine, pv];
+  const parts = [...rows, source];
   if (done) {
     const hint = document.createElement("div");
     hint.className = "hint";
-    hint.textContent = "Yurishni bossangiz, u taxtada qilinadi. Baho oq tomondan: + oqda ustunlik.";
+    hint.textContent = done.source === "tablebase"
+      ? "Yurishni bossangiz, u taxtada qilinadi. Natija yuradigan tomon uchun."
+      : "Yurishni bossangiz, u taxtada qilinadi. Baho oq tomondan: + oqda ustunlik.";
     parts.push(hint);
   }
   box.replaceChildren(...parts);
 }
 
-function playBest() {
-  const best = state.result?.info.pv[0];
+function playLine(uci) {
   const g = game();
-  if (!best || !g) return;
+  if (!g) return;
   try {
-    play(g, uciMove(best));
+    play(g, uciMove(uci));
   } catch {
     // the result belonged to another position
   }
@@ -884,9 +1022,45 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-$("movetime").addEventListener("change", (e) => {
-  state.movetime = Number(e.target.value);
+function showSettings() {
+  const think = $("think");
+  think.value = String(Math.max(0, THINK_SECONDS.indexOf(settings.seconds)));
+  $("think-value").textContent = `${settings.seconds} soniya`;
+  for (const r of document.querySelectorAll('input[name="multipv"]')) r.checked = Number(r.value) === settings.multipv;
+  $("opt-san").checked = settings.san;
+  $("opt-auto").checked = settings.autoMove;
+  $("opt-tb").checked = settings.tablebase;
+  $("opt-legal").checked = settings.legalOnly;
+}
+
+$("settings").addEventListener("click", () => {
+  showSettings();
+  $("settings-dialog").showModal();
 });
+
+$("think").addEventListener("input", (e) => {
+  settings.seconds = THINK_SECONDS[Number(e.target.value)];
+  $("think-value").textContent = `${settings.seconds} soniya`;
+  saveSettings();
+  render();
+});
+
+for (const r of document.querySelectorAll('input[name="multipv"]')) {
+  r.addEventListener("change", () => {
+    settings.multipv = Number(r.value);
+    saveSettings();
+    render();
+  });
+}
+
+for (const [id, key] of [["opt-san", "san"], ["opt-auto", "autoMove"], ["opt-tb", "tablebase"], ["opt-legal", "legalOnly"]]) {
+  $(id).addEventListener("change", (e) => {
+    settings[key] = e.target.checked;
+    if (key === "legalOnly") state.selected = null;
+    saveSettings();
+    render();
+  });
+}
 
 // ---------- FEN, PGN and the address ----------
 

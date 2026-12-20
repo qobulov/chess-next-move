@@ -6,7 +6,8 @@ Donalarni taxtaga sudrab qo'ying va **Keyingi yurishni hisoblash** tugmasini bos
 
 - Taxta tahrirlanadi: dona sudraladi yoki bosib tanlanib boshqa katakka bosiladi, yangi dona tepadagi va pastdagi qatordan olinadi, keraksizi taxtadan tashqariga tashlanadi yoki ✕ bilan o'chiriladi. Qonuniy yurish yurish sifatida qilinadi va navbat o'tadi.
 - Navbat va rokirovka huquqlari, ← → bilan pozitsiyalar tarixi, PGN yuklash, FEN kiritish va nusxalash; pozitsiya manzilning `#` qismida turadi, havola bilan ulashiladi.
-- Fikrlash vaqti 1 dan 20 soniyagacha. Dvigatel brauzerning o'zida (WebAssembly, Web Worker) ishlaydi: server yo'q, hech narsa yuborilmaydi, bepul.
+- ⚙ Sozlamalar: fikrlash vaqti (1–60 soniya), 1–4 ta variant (Multi-PV), SAN yoki g1f3 yozuvi, avtomatik yurish, faqat qonuniy yurishlar rejimi va 7 donagacha bo'lgan endshpillar uchun Lichess endshpil bazasi (aniq natija). Sozlamalar va yorug'/qorong'i mavzu brauzerda saqlanadi.
+- Dvigatel brauzerning o'zida (WebAssembly, Web Worker) ishlaydi: server yo'q, bepul. Faqat endshpil bazasi yoqilganda pozitsiya (FEN) tablebase.lichess.ovh ga yuboriladi.
 
 Faqat tahlil va mashq uchun: jonli o'yin paytida foydalanish chess.com va Lichess qoidalariga zid.
 
