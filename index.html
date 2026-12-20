@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keyingi yurish — shaxmat tahlili</title>
+  <meta name="description" content="Shaxmat pozitsiyasini qo'ying, Stockfish eng yaxshi yurishni ko'rsatadi. Bepul, brauzerning o'zida ishlaydi.">
+  <meta name="theme-color" content="#14161c">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>♞ Keyingi yurish</h1>
+    <p>Pozitsiyani qo'ying, Stockfish eng yaxshi yurishni ko'rsatadi.</p>
+  </header>
+
+  <main>
+    <section class="board-wrap" aria-label="Taxta">
+      <div class="evalbar" id="evalbar" title="Baho (oq tomon pastda)"><div class="fill" id="evalfill"></div></div>
+      <div class="board-box">
+        <div id="board" class="board" role="grid" aria-label="Shaxmat taxtasi"></div>
+        <svg id="arrows" class="arrows" viewBox="0 0 8 8" aria-hidden="true">
+          <defs>
+            <marker id="head" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="#3fb37f"></path>
+            </marker>
+          </defs>
+          <line id="arrow" x1="0" y1="0" x2="0" y2="0" stroke="#3fb37f" stroke-width="0.17" stroke-linecap="round" marker-end="url(#head)" opacity="0.85" visibility="hidden"></line>
+        </svg>
+        <div id="promo" class="promo" hidden></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div id="status" class="status" aria-live="polite"></div>
+      <div id="error" class="error" aria-live="polite"></div>
+
+      <div id="play-tools" class="tools">
+        <div class="best-box">
+          <div class="best" id="best">Dvigatel yuklanmoqda…</div>
+          <button type="button" class="btn primary" id="play-best" disabled>Shu yurishni qilish</button>
+        </div>
+        <ol class="lines" id="lines"></ol>
+        <div class="meta" id="meta"></div>
+        <div class="row">
+          <button type="button" class="btn" id="undo">↶ Orqaga</button>
+          <button type="button" class="btn" id="flip">⇅ Aylantirish</button>
+          <button type="button" class="btn" id="reset">Yangi o'yin</button>
+          <button type="button" class="btn" id="setup">Pozitsiya qo'yish</button>
+        </div>
+        <label class="field">Tahlil vaqti
+          <select id="strength">
+            <option value="500">Tez (0,5 soniya)</option>
+            <option value="1500" selected>O'rtacha (1,5 soniya)</option>
+            <option value="4000">Chuqur (4 soniya)</option>
+            <option value="10000">Juda chuqur (10 soniya)</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="setup-tools" class="tools" hidden>
+        <p class="hint">Donani tanlang va katakka bosing. Shu donani yana bosish uni olib tashlaydi.</p>
+        <div class="palette" id="palette"></div>
+        <div class="row turn">
+          <span>Navbat:</span>
+          <label><input type="radio" name="turn" value="w" checked> Oq</label>
+          <label><input type="radio" name="turn" value="b"> Qora</label>
+        </div>
+        <div class="row">
+          <button type="button" class="btn primary" id="setup-done">Tayyor</button>
+          <button type="button" class="btn" id="setup-start">Boshlang'ich</button>
+          <button type="button" class="btn" id="setup-clear">Tozalash</button>
+          <button type="button" class="btn" id="setup-cancel">Bekor qilish</button>
+        </div>
+      </div>
+
+      <div class="fen">
+        <label for="fen">FEN</label>
+        <div class="row nowrap">
+          <input id="fen" spellcheck="false" autocomplete="off">
+          <button type="button" class="btn" id="fen-load">Yuklash</button>
+          <button type="button" class="btn" id="fen-copy">Nusxa</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Faqat tahlil va mashq uchun. Jonli o'yin paytida foydalanish chess.com va Lichess qoidalariga zid.</p>
+    <p>Dvigatel: <a href="https://stockfishchess.org/">Stockfish</a> 19 (<a href="https://github.com/nmrugg/stockfish.js">stockfish.js</a>, GPL-3.0), qoidalar: <a href="https://github.com/jhlywa/chess.js">chess.js</a> (BSD-2). Hammasi brauzeringizda ishlaydi, hech narsa serverga yuborilmaydi. <a href="https://github.com/qobulov/chess-next-move">Manba kodi</a>.</p>
+  </footer>
+</body>
+</html>
