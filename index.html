@@ -6,12 +6,24 @@
   <title>Keyingi yurish — shaxmat kalkulyatori</title>
   <meta name="description" content="Donalarni taxtaga qo'ying va tugmani bosing: Stockfish 19 keyingi eng yaxshi yurishni topadi. Bepul, brauzerning o'zida ishlaydi.">
   <meta name="theme-color" content="#ffffff">
-  <link rel="stylesheet" href="style.css?v=2">
-  <script type="module" src="app.js?v=2"></script>
+  <script>
+    // The theme is set before the page is drawn, so that it does not flash.
+    try {
+      document.documentElement.dataset.theme = localStorage.getItem("theme") ||
+        (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    } catch (e) {
+      document.documentElement.dataset.theme = "light";
+    }
+  </script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script type="module" src="app.js?v=3"></script>
 </head>
 <body>
   <header>
-    <h1>Keyingi yurish</h1>
+    <div class="title">
+      <h1>Keyingi yurish</h1>
+      <button type="button" class="theme" id="theme"></button>
+    </div>
     <p>Donalarni sudrab taxtani joylang va <b>Keyingi yurishni hisoblash</b> tugmasini bosing: Stockfish qanday yurishini aytadi. Yangi dona tepadagi va pastdagi qatordan olinadi, keraksizi taxtadan tashqariga tashlanadi.</p>
   </header>
 

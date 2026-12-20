@@ -956,6 +956,46 @@ function syncHash() {
   history.replaceState(null, "", location.pathname + location.search + hash);
 }
 
+// ---------- the theme ----------
+
+const THEME_COLOR = { light: "#ffffff", dark: "#0f1115" };
+
+function showTheme() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  $("theme").textContent = dark ? "☀︎ Yorug'" : "☾ Qorong'i";
+  $("theme").setAttribute("aria-label", dark ? "Yorug' mavzuga o'tish" : "Qorong'i mavzuga o'tish");
+  document.querySelector('meta[name="theme-color"]').content = THEME_COLOR[dark ? "dark" : "light"];
+}
+
+function setTheme(theme, { save }) {
+  document.documentElement.dataset.theme = theme;
+  if (save) {
+    try {
+      localStorage.setItem("theme", theme);
+    } catch {
+      // private windows may refuse storage; the choice lasts the visit
+    }
+  }
+  showTheme();
+}
+
+$("theme").addEventListener("click", () => {
+  setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", { save: true });
+});
+
+// Until a choice is made the page follows the device's setting.
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+  let saved = null;
+  try {
+    saved = localStorage.getItem("theme");
+  } catch {
+    // no storage: follow the device
+  }
+  if (!saved) setTheme(e.matches ? "dark" : "light", { save: false });
+});
+
+showTheme();
+
 setFen(START);
 if (location.hash.length > 1) {
   try {
